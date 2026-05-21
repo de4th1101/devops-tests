@@ -1,0 +1,97 @@
+services:
+  proxy:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      # TODO: mount TLS cert and key
+    networks:
+      - frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    # TODO: cap_drop, no-new-privileges, read_only
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://appuser:${DB_PASS}@db:5432/appdb?sslmode=disable
+      REDIS_ADDR: redis:6379
+      PORT: "8080"
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # TODO: no ports exposed to host (proxy handles that)
+    # TODO: cap_drop, no-new-privileges
+
+  worker:
+    build: ./worker
+    environment:
+      DATABASE_URL: postgres://appuser:${DB_PASS}@db:5432/appdb?sslmode=disable
+      REDIS_ADDR: redis:6379
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # TODO: cap_drop, no-new-privileges, read_only
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # TODO: read_only where possible, no-new-privileges
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --save "" --appendonly no
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # TODO: no ports exposed, cap_drop, no-new-privileges
+
+networks:
+  frontend:
+  backend:
+    internal: true   # no direct internet access from backend network
+
+volumes:
+  pgdata:
+
+# Checklist — your stack must pass all before submitting:
+# [ ] All images non-root
+# [ ] No credentials in images or compose (use .env)
+# [ ] Read-only filesystems where possible (+ tmpfs for writable paths)
+# [ ] cap_drop: ALL + minimum cap_add on every service
+# [ ] no-new-privileges: true on every service
+# [ ] Only proxy ports 80/443 exposed to host
+# [ ] Health checks on every service
+# [ ] Named volumes for persistent data
+# [ ] trivy scan: zero CRITICAL CVEs
+# [ ] Images pinned to digest

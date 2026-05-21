@@ -1,0 +1,33 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.broken   # TODO: switch to your fixed Dockerfile when ready
+    # TODO: credentials must NOT be hardcoded here either
+    # Options to explore (pick at least one):
+    #   a) env_file pointing to a .env file (kept out of git)
+    #   b) Docker secrets (works in Swarm; has a workaround for Compose)
+    #   c) External secret manager (Vault, AWS SSM, etc.) — document the approach
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      # TODO: fix this too — same problem as the Dockerfile
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: super_secret_password_123
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d appdb"]
+      interval: 5s
+      retries: 5
+
+volumes:
+  pgdata:

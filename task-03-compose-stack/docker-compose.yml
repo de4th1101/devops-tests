@@ -1,0 +1,33 @@
+services:
+  api:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      REDIS_HOST: redis
+      DB_HOST: db
+      # TODO: don't hardcode credentials here — where should they come from?
+      DB_NAME: appdb
+      DB_USER: appuser
+      DB_PASS: changeme
+    # TODO: api should not start until db and redis are actually ready (not just "started")
+    # Hint: depends_on supports a condition other than the default
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: changeme
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      # TODO: add a named volume here so data survives container restarts
+
+  redis:
+    image: redis:7-alpine
+    # TODO: redis is currently reachable from the host — should it be?
+
+# TODO: define at least two networks:
+#   - one shared between api, db, and redis (internal traffic)
+#   - db and redis should NOT be directly reachable from outside
+# Hint: a service can belong to multiple networks
