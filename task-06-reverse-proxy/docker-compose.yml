@@ -1,0 +1,36 @@
+services:
+  proxy:
+    image: nginx:1.25-alpine
+    networks:
+      - public
+      - internal-network
+    ports:
+      - "80:80"
+      - "443:443"
+      # TODO: add 443:443 once TLS is configured
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      # TODO: mount TLS certificate and key here
+    # TODO: which network(s) should the proxy be on?
+    depends_on:
+      - api
+
+  api:
+    build: ./backend
+    expose:
+      - "5000"
+    networks:
+      - internal-network
+    # TODO: should this service expose any ports to the host?
+    #       Think: who needs to reach the API — the proxy or the outside world?
+    # TODO: which network(s) should the API be on?
+
+networks:
+  public:
+  internal-network:
+    internal: true
+# TODO: define networks so that:
+#   - proxy can reach api
+#   - api is NOT directly reachable from the host
+# Hint: a service with no published ports is still reachable inside Docker networks

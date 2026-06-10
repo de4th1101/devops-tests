@@ -1,0 +1,24 @@
+services:
+  web:
+    image: nginx:1.25-alpine
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "8080:80"
+    volumes:
+      - ./html:/usr/share/nginx/html:ro
+
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/cache/nginx/
+
+    # TODO: make the container filesystem read-only
+    # Hint: there's a single boolean Compose key for this
+
+    # TODO: nginx needs to write to certain paths at runtime even with a read-only root.
+    #       Find out which paths nginx writes to, then mount them as in-memory storage.
+    #       Hint: look at tmpfs mounts in Compose — they are ephemeral and don't touch the image
+
+    # TODO: prevent the process from gaining new privileges at runtime

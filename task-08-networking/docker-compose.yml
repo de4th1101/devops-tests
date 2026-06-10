@@ -1,0 +1,55 @@
+# host
+#  |
+#  |
+#  |
+#  V        shared network
+# service A ----------------> service B 
+#
+#
+# service C --- internal network
+
+services:
+  service-a:
+    build: ./service-a
+    networks:
+      - shared-network 
+    ports:
+      - "8080:8080"
+    environment:
+      TARGET_HOST: service-b
+      TARGET_PORT: "8081"
+    # BUG: service-a can't reach service-b — figure out why and fix it
+
+  service-b:
+    build: ./service-b
+    networks:
+      - shared-network
+    expose:
+      - "8081"
+    #ports:
+    #  - "8081:8081"
+    # BUG: service-b is reachable from the host — should it be?
+
+  service-c:
+    build: ./service-c
+    networks:
+      - internal-network
+    ports:
+      - "8082:8082"
+    environment:
+      TARGET_A_HOST: service-a
+    # BUG: service-c can reach service-a — it should NOT be able to
+
+# TODO: no networks defined — everything is on the default bridge.
+# Fix by:
+#   1. Creating a named network shared by service-a and service-b only
+#   2. Creating a separate named network for service-c
+#   3. Verify service-c cannot resolve or connect to service-a
+#
+# Hint: Docker's internal DNS only resolves service names within the same network.
+# Hint: removing published ports does NOT mean a service is unreachable inside Docker.
+
+networks:
+  shared-network:
+  internal-network:
+    internal: true

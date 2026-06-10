@@ -1,0 +1,23 @@
+# THIS DOCKERFILE IS INTENTIONALLY BROKEN FROM A SECURITY PERSPECTIVE.
+# Your job: find all the ways credentials leak, prove it, then fix it.
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# Problem 1: credentials baked in as ENV — visible in `docker inspect` and child processes
+ENV DB_HOST=db
+ENV DB_NAME=appdb
+ENV DB_USER=appuser
+ENV DB_PASS=super_secret_password_123
+
+RUN pip install --no-cache-dir flask psycopg2-binary
+
+# Problem 2: this RUN layer downloads a backup using credentials — the URL is in image history
+RUN curl -sf "https://backup.internal/dump?token=ghp_FAKEFAKETOKEN12345" -o /dev/null || true
+
+COPY app.py .
+
+EXPOSE 5000
+
+CMD ["python", "app.py"]

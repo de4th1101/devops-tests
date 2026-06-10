@@ -1,0 +1,65 @@
+services:
+  api:
+    build: .
+    ports:
+      - "5000:5000"
+    environment:
+      REDIS_HOST: redis
+      DB_HOST: db
+      # TODO: don't hardcode credentials here — where should they come from?
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASS: ${POSTGRES_PASSWORD}
+    networks:
+      - public
+      - internal-network
+    # TODO: api should not start until db and redis are actually ready (not just "started")
+    # Hint: depends_on supports a condition other than the default
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - internal-network
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      # TODO: add a named volume here so data survives container restarts
+      - pgdata:/var/lib/postresql/data
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    # TODO: redis is currently reachable from the host — should it be?
+    networks:
+      - internal-network
+
+volumes:
+  pgdata:
+
+networks:
+  internal-network:
+    internal: true
+  public:
+# TODO: define at least two networks:
+#   - one shared between api, db, and redis (internal traffic)
+#   - db and redis should NOT be directly reachable from outside
+# Hint: a service can belong to multiple networks

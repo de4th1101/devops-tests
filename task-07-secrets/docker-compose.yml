@@ -1,0 +1,54 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.fixed
+      args:
+        - API_TOKEN=${TOKEN}
+    # TODO: switch to your fixed Dockerfile when ready
+    # TODO: credentials must NOT be hardcoded here either
+    # Options to explore (pick at least one):
+    #   a) env_file pointing to a .env file (kept out of git)
+    #   b) Docker secrets (works in Swarm; has a workaround for Compose)
+    #   c) External secret manager (Vault, AWS SSM, etc.) — document the approach
+    secrets:
+      - DB_HOST
+      - DB_NAME
+      - DB_USER
+      - DB_PASS
+    volumes:
+      - ./wrapper.sh:/wrapper.sh:ro
+    command: ["/wrapper.sh", "python", "app.py"]
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      # TODO: fix this too — same problem as the Dockerfile
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+
+secrets:
+  DB_HOST:
+    file: ./secrets/DB_HOST.txt
+  DB_NAME:
+    file: ./secrets/DB_NAME.txt
+  DB_USER:
+    file: ./secrets/DB_USER.txt
+  DB_PASS:
+    file: ./secrets/DB_PASS.txt

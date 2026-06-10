@@ -1,0 +1,144 @@
+services:
+  proxy:
+    image: nginx:1.25-alpine
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      # TODO: mount TLS cert and key
+    networks:
+      - frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    # TODO: cap_drop, no-new-privileges, read_only
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/cache/nginx/
+
+  api:
+    build: ./api
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASS}@${DB_NAME}:5432/${DB_NAME}?sslmode=disable
+      REDIS_ADDR: redis:6379
+      expose: "8080" # WAS PORTS: "8080", change back if it doesn't work
+    networks:
+      - frontend
+      - backend
+    #healthcheck:
+     # test: ["CMD", "/healthcheck"]
+     # interval: 30s
+     # timeout: 3s
+     # retries: 3
+     # start_period: 10s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # TODO: no ports exposed to host (proxy handles that)
+    # TODO: cap_drop, no-new-privileges
+
+  worker:
+    build: ./worker
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASS}@${DB_NAME}:5432/${DB_NAME}?sslmode=disable
+      REDIS_ADDR: redis:6379
+    networks:
+      - backend
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # TODO: cap_drop, no-new-privileges, read_only
+
+  db:
+    image: postgres:16-alpine
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # TODO: read_only where possible, no-new-privileges
+
+  redis:
+    image: redis:7-alpine
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      #- DAC_OVERRIDE
+    command: redis-server --save "" --appendonly no
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    # TODO: no ports exposed, cap_drop, no-new-privileges
+
+networks:
+  frontend:
+  backend:
+    internal: true   # no direct internet access from backend network
+
+volumes:
+  pgdata:
+
+# Checklist — your stack must pass all before submitting:
+# [ ] All images non-root
+# [ ] No credentials in images or compose (use .env)
+# [ ] Read-only filesystems where possible (+ tmpfs for writable paths)
+# [ ] cap_drop: ALL + minimum cap_add on every service
+# [ ] no-new-privileges: true on every service
+# [ ] Only proxy ports 80/443 exposed to host
+# [ ] Health checks on every service
+# [ ] Named volumes for persistent data
+# [ ] trivy scan: zero CRITICAL CVEs
+# [ ] Images pinned to digest
